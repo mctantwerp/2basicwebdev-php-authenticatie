@@ -1,54 +1,62 @@
 <?php
-session_start();
-//Check if auth cookie is already set
-if(isset($_COOKIE['auth'])){
-    //Connect with database
-    try {
-        $connection = new PDO('mysql:host=localhost;dbname=php-authenticatie','root','root');
-    } catch (Exception $exception){
-        echo $exception->getMessage();
-    }
-    //Check if user with session id value from cookie exist in database
-    $selectUserStatement = $connection->prepare('SELECT * FROM users WHERE session_id = :sessionId');
-    $selectUserStatement->bindParam('sessionId',$_COOKIE['auth']);
-    $selectUserStatement->setFetchMode(PDO::FETCH_ASSOC);
-    $selectUserStatement->execute();
+require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/includes/db.php';
 
-    $user = $selectUserStatement->fetch();
+redirectIfLoggedIn();
 
-    //User already exists & is logged in redirect to dashboard
-    if($user) {
-        header('Location: index.php');
-        die;
+$email = '';
+$error = null;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $email = trim($_POST['email'] ?? '');
+    $password = $_POST['password'] ?? '';
+
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE email = ?');
+    $stmt->execute([$email]);
+    $user = $stmt->fetch();
+
+    if ($user && password_verify($password, $user['password'])) {
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = $user['id'];
+
+        header('Location: dashboard.php');
+        exit;
     }
+
+    // Eén melding voor een onbekend adres en een fout wachtwoord.
+    $error = 'Deze gegevens kloppen niet.';
 }
 
-//Show login page
+$flash = pullFlash();
 ?>
 <!doctype html>
-<html lang="en">
+<html lang="nl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>Login</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inloggen</title>
 </head>
 <body>
-<h1>LOGIN</h1>
-<?php if (isset($_SESSION['feedback'])): ?>
-    <p><?=$_SESSION['feedback']?></p>
-<?php endif; ?>
-<form method="post" action="login-action.php">
-    <label for="email">E-mail</label><br>
-    <input type="email" name="email" id="email" required><br>
+<h1>Inloggen</h1>
 
-    <label for="password">Password</label><br>
+<?php if ($flash): ?>
+    <p><?= htmlspecialchars($flash) ?></p>
+<?php endif; ?>
+
+<?php if ($error): ?>
+    <p><?= htmlspecialchars($error) ?></p>
+<?php endif; ?>
+
+<form method="post">
+    <label for="email">E-mail</label><br>
+    <input type="email" name="email" id="email" value="<?= htmlspecialchars($email) ?>" required><br>
+
+    <label for="password">Wachtwoord</label><br>
     <input type="password" name="password" id="password" required><br>
 
-    <button>Login!</button>
-
-    <a href="registration.php">Or create account?</a>
+    <button>Inloggen</button>
 </form>
+
+<p>Nog geen account? <a href="register.php">Registreer</a></p>
 </body>
 </html>
